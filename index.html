@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TRACCE | Protocollo Genesi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --neon: #39ff14; --dark: #050505; --error: #ff0033; }
+        body { background: var(--dark); color: #fff; font-family: 'Space Grotesk', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+        .neon-text { color: var(--neon); text-shadow: 0 0 10px rgba(57, 255, 20, 0.4); }
+        .neon-btn { background: var(--neon); color: #000; box-shadow: 0 0 20px rgba(57, 255, 20, 0.3); border: none; font-weight: 900; }
+        .neon-btn:disabled { background: #1a1a1a; color: #444; box-shadow: none; opacity: 0.5; }
+        #timer-progress { height: 3px; width: 0%; background: var(--neon); position: fixed; top: 0; left: 0; z-index: 100; transition: width 0.3s linear; }
+        .loader { border: 2px solid #111; border-top: 2px solid var(--neon); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; margin-right: 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .glass { background: rgba(20, 20, 20, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.05); }
+    </style>
+</head>
+<body class="pb-32 min-h-screen">
+
+    <div id="timer-progress"></div>
+
+    <header class="p-8 pt-12 flex justify-between items-start">
+        <div>
+            <h1 class="text-4xl font-black italic neon-text tracking-tighter leading-none">TRACCE</h1>
+            <p id="status-label" class="text-[8px] font-mono tracking-[0.3em] text-zinc-600 uppercase mt-2 italic">Sincronizzazione...</p>
+        </div>
+        <div id="distance-tag" class="hidden glass px-3 py-1 rounded-full text-[10px] font-mono text-zinc-400 border border-zinc-800">
+            ---
+        </div>
+    </header>
+
+    <main class="px-8">
+        <div id="info-panel" class="glass p-6 rounded-sm mb-6 relative overflow-hidden">
+            <div id="bg-glow" class="absolute -top-10 -right-10 w-32 h-32 bg-[#39ff14] opacity-5 blur-[60px]"></div>
+            
+            <h2 id="spot-title" class="text-3xl font-bold uppercase italic leading-tight mb-2">Ricerca...</h2>
+            
+            <div id="ui-genesis" class="hidden mt-4">
+                <p class="text-[10px] text-zinc-500 uppercase tracking-widest mb-3">Punto non mappato. Inizializzare?</p>
+                <input type="text" id="input-name" placeholder="NOME DEL VARCO..." 
+                       class="w-full bg-zinc-950 border border-zinc-800 p-4 text-sm font-mono focus:border-[#39ff14] outline-none transition-all">
+            </div>
+
+            <div id="ui-info" class="hidden mt-4 pt-4 border-t border-zinc-900 flex justify-between items-center">
+                <div class="font-mono text-[9px] text-zinc-500 uppercase">
+                    ID Sensore: <span id="tag-id-display" class="text-zinc-200">---</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-1.5 h-1.5 rounded-full bg-[#39ff14] animate-pulse"></div>
+                    <span class="text-[9px] font-mono text-zinc-500 uppercase">Online</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="capture-zone" class="relative aspect-square glass rounded-sm flex items-center justify-center border-zinc-900 border-2 overflow-hidden">
+            <img id="preview-img" class="absolute inset-0 w-full h-full object-cover hidden">
+            <div id="placeholder" class="text-center px-10">
+                <div class="text-3xl mb-4 opacity-20">📡</div>
+                <p id="instruction-text" class="text-[10px] uppercase tracking-[0.2em] text-zinc-600 leading-relaxed">
+                    In attesa di coordinate GPS valide per sbloccare la memoria locale
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="fixed bottom-0 left-0 w-full p-8 bg-gradient-to-t from-black via-black to-transparent z-50">
+        <button id="btn-main" disabled class="w-full neon-btn py-5 rounded-full tracking-[0.2em] transition-all uppercase text-xs">
+            Verifica Posizione
+        </button>
+    </footer>
+
+    <input type="file" id="camera-trigger" accept="image/*" capture="environment" class="hidden">
+
+    <script>
+        // --- CONFIGURAZIONE CORE ---
+        const DISTANCE_THRESHOLD = 50; // Metri tollerati
+        const urlParams = new URLSearchParams(window.location.search);
+        const tagID = urlParams.get('id');
+        
+        // Elementi UI
+        const btnMain = document.getElementById('btn-main');
+        const spotTitle = document.getElementById('spot-title');
+        const statusLabel = document.getElementById('status-label');
+        const previewImg = document.getElementById('preview-img');
+        const timerBar = document.getElementById('timer-progress');
+
+        let userCoords = null;
+        let activeSpot = null;
+
+        // --- 1. LOGICA DI AVVIO ---
+        if (!tagID) {
+            spotTitle.innerText = "TAG ASSENTE";
+            statusLabel.innerText = "ERRORE PROTOCOLLO";
+            document.getElementById('instruction-text').innerText = "Scansiona un tag NFC valido per interagire con il sistema.";
+        } else {
+            document.getElementById('tag-id-display').innerText = tagID.toUpperCase();
+            initGPS();
+        }
+
+        // --- 2. GESTIONE GPS ---
+        function initGPS() {
+            if (!navigator.geolocation) {
+                alert("Il tuo browser non supporta la geolocalizzazione.");
+                return;
+            }
+
+            navigator.geolocation.watchPosition(
+                (pos) => {
+                    userCoords = pos.coords;
+                    statusLabel.innerText = "GPS AGGANCIATO";
+                    checkSpotStatus();
+                },
+                (err) => {
+                    statusLabel.innerText = "ERRORE GPS";
+                    document.getElementById('instruction-text').innerText = "Attiva la localizzazione e ricarica la pagina.";
+                },
+                { enableHighAccuracy: true }
+            );
+        }
+
+        // --- 3. CONTROLLO STATO TAG (Simulazione DB locale) ---
+        function checkSpotStatus() {
+            // Qui simuliamo la chiamata a Supabase usando localStorage
+            const savedData = localStorage.getItem('tracce_spot_' + tagID);
+            
+            if (!savedData) {
+                // IL TAG È NUOVO
+                spotTitle.innerText = "NUOVO VARCO";
+                document.getElementById('ui-genesis').classList.remove('hidden');
+                btnMain.disabled = false;
+                btnMain.innerText = "ATTIVA PUNTO";
+                btnMain.onclick = activateSpot;
+            } else {
+                // IL TAG ESISTE
+                activeSpot = JSON.parse(savedData);
+                spotTitle.innerText = activeSpot.name;
+                document.getElementById('ui-info').classList.remove('hidden');
+                document.getElementById('ui-genesis').classList.add('hidden');
+                updateGeofencing();
+            }
+        }
+
+        function updateGeofencing() {
+            const dist = calculateDistance(
+                userCoords.latitude, userCoords.longitude, 
+                activeSpot.lat, activeSpot.lon
+            );
+
+            const distBadge = document.getElementById('distance-tag');
+            distBadge.classList.remove('hidden');
+            distBadge.innerText = Math.round(dist) + " METRI";
+
+            if (dist <= DISTANCE_THRESHOLD) {
+                btnMain.disabled = false;
+                btnMain.innerText = "LASCIA TRACCIA +";
+                btnMain.onclick = launchCapture;
+                document.getElementById('instruction-text').innerText = "Sei nel raggio d'azione. Scatta ora.";
+            } else {
+                btnMain.disabled = true;
+                btnMain.innerText = "FUORI PORTATA";
+                document.getElementById('instruction-text').innerText = `Avvicinati di altri ${Math.round(dist - 50)}m per interagire.`;
+            }
+        }
+
+        // --- 4. AZIONI ---
+        function activateSpot() {
+            const nameInput = document.getElementById('input-name').value.trim();
+            if (nameInput.length < 3) return alert("Inserisci un nome valido (min 3 caratteri)");
+
+            const newSpot = {
+                name: nameInput,
+                lat: userCoords.latitude,
+                lon: userCoords.longitude
+            };
+
+            // Salvataggio temporaneo (verrà sostituito da Supabase)
+            localStorage.setItem('tracce_spot_' + tagID, JSON.stringify(newSpot));
+            btnMain.innerHTML = `<span class="loader"></span> ATTIVAZIONE...`;
+            setTimeout(() => location.reload(), 1000);
+        }
+
+        function launchCapture() {
+            // Timer di sicurezza 60s
+            let time = 60;
+            timerBar.style.width = "100%";
+            const countdown = setInterval(() => {
+                time--;
+                timerBar.style.width = (time / 60) * 100 + "%";
+                if (time <= 0) { clearInterval(countdown); location.reload(); }
+            }, 1000);
+
+            const input = document.getElementById('camera-trigger');
+            input.click();
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    clearInterval(countdown);
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        previewImg.src = ev.target.result;
+                        previewImg.classList.remove('hidden');
+                        document.getElementById('placeholder').classList.add('hidden');
+                        btnMain.innerText = "SALVA NELLA MEMORIA";
+                        btnMain.onclick = () => {
+                            btnMain.innerHTML = `<span class="loader"></span> SINCRONIZZAZIONE...`;
+                            setTimeout(() => alert("TRACCIA SALVATA!"), 1500);
+                        };
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const dLat = (lat2-lat1)*Math.PI/180;
+            const dLon = (lon2-lon1)*Math.PI/180;
+            const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+            return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+        }
+    </script>
+</body>
+</html>
