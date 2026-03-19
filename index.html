@@ -3,224 +3,138 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>TRACCE | Protocollo Genesi</title>
+    <title>TRACCE | BeReal Style</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
     <style>
-        :root { --neon: #39ff14; --dark: #050505; --error: #ff0033; }
-        body { background: var(--dark); color: #fff; font-family: 'Space Grotesk', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
-        .neon-text { color: var(--neon); text-shadow: 0 0 10px rgba(57, 255, 20, 0.4); }
-        .neon-btn { background: var(--neon); color: #000; box-shadow: 0 0 20px rgba(57, 255, 20, 0.3); border: none; font-weight: 900; }
-        .neon-btn:disabled { background: #1a1a1a; color: #444; box-shadow: none; opacity: 0.5; }
-        #timer-progress { height: 3px; width: 0%; background: var(--neon); position: fixed; top: 0; left: 0; z-index: 100; transition: width 0.3s linear; }
-        .loader { border: 2px solid #111; border-top: 2px solid var(--neon); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; margin-right: 10px; }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        .glass { background: rgba(20, 20, 20, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.05); }
+        body { background-color: #000; color: #fff; font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+        .bereal-border { border: 1.5px solid #222; }
+        .btn-primary { background-color: #fff; color: #000; font-weight: 900; border-radius: 14px; transition: all 0.1s; }
+        .btn-primary:active { transform: scale(0.96); opacity: 0.9; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .dot-red { background-color: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
+        .dot-green { background-color: #34c759; box-shadow: 0 0 10px #34c759; }
     </style>
 </head>
-<body class="pb-32 min-h-screen">
+<body class="flex flex-col min-h-screen">
 
-    <div id="timer-progress"></div>
-
-    <header class="p-8 pt-12 flex justify-between items-start">
-        <div>
-            <h1 class="text-4xl font-black italic neon-text tracking-tighter leading-none">TRACCE</h1>
-            <p id="status-label" class="text-[8px] font-mono tracking-[0.3em] text-zinc-600 uppercase mt-2 italic">Sincronizzazione...</p>
-        </div>
-        <div id="distance-tag" class="hidden glass px-3 py-1 rounded-full text-[10px] font-mono text-zinc-400 border border-zinc-800">
-            ---
+    <header class="p-6 flex justify-between items-center">
+        <h1 class="text-2xl font-black italic uppercase tracking-tighter">Tracce.</h1>
+        <div id="status-bar" class="text-[10px] font-bold text-zinc-500 flex items-center">
+            <span id="dot" class="status-dot dot-red"></span>
+            <span id="status-text text-zinc-400">OFFLINE</span>
         </div>
     </header>
 
-    <main class="px-8">
-        <div id="info-panel" class="glass p-6 rounded-sm mb-6 relative overflow-hidden">
-            <div id="bg-glow" class="absolute -top-10 -right-10 w-32 h-32 bg-[#39ff14] opacity-5 blur-[60px]"></div>
+    <main class="flex-grow px-4 flex flex-col items-center">
+        <div id="main-card" class="w-full aspect-[3/4] bereal-border rounded-[2.5rem] relative overflow-hidden bg-zinc-900 flex flex-col items-center justify-center p-8 text-center shadow-2xl">
             
-            <h2 id="spot-title" class="text-3xl font-bold uppercase italic leading-tight mb-2">Ricerca...</h2>
-            
-            <div id="ui-genesis" class="hidden mt-4">
-                <p class="text-[10px] text-zinc-500 uppercase tracking-widest mb-3">Punto non mappato. Inizializzare?</p>
-                <input type="text" id="input-name" placeholder="NOME DEL VARCO..." 
-                       class="w-full bg-zinc-950 border border-zinc-800 p-4 text-sm font-mono focus:border-[#39ff14] outline-none transition-all">
+            <div id="loader" class="text-zinc-500 font-bold animate-pulse">CARICAMENTO...</div>
+
+            <div id="new-ui" class="hidden space-y-4">
+                <p class="text-2xl font-black uppercase italic">Varco Vergine</p>
+                <p class="text-zinc-500 text-sm">Sei il primo a scoprire questo posto. Lascia il tuo segno.</p>
             </div>
 
-            <div id="ui-info" class="hidden mt-4 pt-4 border-t border-zinc-900 flex justify-between items-center">
-                <div class="font-mono text-[9px] text-zinc-500 uppercase">
-                    ID Sensore: <span id="tag-id-display" class="text-zinc-200">---</span>
+            <div id="exist-ui" class="hidden w-full h-full flex flex-col">
+                <div class="absolute top-6 left-6 z-20 text-left">
+                    <p id="exist-name" class="text-3xl font-black italic uppercase leading-none text-white drop-shadow-md">NOME POSTO</p>
+                    <p id="exist-date" class="text-[10px] font-bold text-zinc-300 mt-1 uppercase tracking-widest">2 MINUTI FA</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <div class="w-1.5 h-1.5 rounded-full bg-[#39ff14] animate-pulse"></div>
-                    <span class="text-[9px] font-mono text-zinc-500 uppercase">Online</span>
-                </div>
+                <img id="exist-img" class="absolute inset-0 w-full h-full object-cover z-10">
             </div>
-        </div>
 
-        <div id="capture-zone" class="relative aspect-square glass rounded-sm flex items-center justify-center border-zinc-900 border-2 overflow-hidden">
-            <img id="preview-img" class="absolute inset-0 w-full h-full object-cover hidden">
-            <div id="placeholder" class="text-center px-10">
-                <div class="text-3xl mb-4 opacity-20">📡</div>
-                <p id="instruction-text" class="text-[10px] uppercase tracking-[0.2em] text-zinc-600 leading-relaxed">
-                    In attesa di coordinate GPS valide per sbloccare la memoria locale
-                </p>
+            <div id="input-area" class="hidden w-full mt-6 z-20">
+                <input type="text" id="post-name" placeholder="Dai un nome a questo posto..." 
+                       class="w-full bg-transparent border-b-2 border-white py-2 text-xl font-bold outline-none placeholder:text-zinc-800">
             </div>
         </div>
     </main>
 
-    <footer class="fixed bottom-0 left-0 w-full p-8 bg-gradient-to-t from-black via-black to-transparent z-50">
-        <button id="btn-main" disabled class="w-full neon-btn py-5 rounded-full tracking-[0.2em] transition-all uppercase text-xs">
-            Verifica Posizione
+    <footer class="p-8">
+        <button id="main-btn" class="btn-primary w-full py-5 text-xs uppercase tracking-[0.2em] shadow-lg">
+            Sblocca con GPS
         </button>
+        <p class="text-[9px] text-zinc-700 text-center mt-6 font-bold uppercase tracking-[0.3em]">SOCIAL NETWORK REALE • 2026</p>
     </footer>
 
-    <input type="file" id="camera-trigger" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="camera" accept="image/*" capture="environment" class="hidden">
 
     <script>
-        // --- CONFIGURAZIONE CORE ---
-        const DISTANCE_THRESHOLD = 50; // Metri tollerati
+        // CONFIGURAZIONE SUPABASE
+        const SB_URL = "https://gdsrmowtzcahbtagxoft.supabase.co";
+        const SB_KEY = "sb_publishable_aX0nphFahb6sPsBKYb4pRw_PMng7si5";
+        const supabase = window.supabase.createClient(SB_URL, SB_KEY);
+
+        // VARIABILI GLOBALI
         const urlParams = new URLSearchParams(window.location.search);
-        const tagID = urlParams.get('id');
+        const tagID = urlParams.get('id') || 'test_tag'; // Prende ID dal link ?id=xxx
+        let userPos = null;
+
+        const mainBtn = document.getElementById('main-btn');
+        const loader = document.getElementById('loader');
         
-        // Elementi UI
-        const btnMain = document.getElementById('btn-main');
-        const spotTitle = document.getElementById('spot-title');
-        const statusLabel = document.getElementById('status-label');
-        const previewImg = document.getElementById('preview-img');
-        const timerBar = document.getElementById('timer-progress');
-
-        let userCoords = null;
-        let activeSpot = null;
-
-        // --- 1. LOGICA DI AVVIO ---
-        if (!tagID) {
-            spotTitle.innerText = "TAG ASSENTE";
-            statusLabel.innerText = "ERRORE PROTOCOLLO";
-            document.getElementById('instruction-text').innerText = "Scansiona un tag NFC valido per interagire con il sistema.";
-        } else {
-            document.getElementById('tag-id-display').innerText = tagID.toUpperCase();
-            initGPS();
-        }
-
-        // --- 2. GESTIONE GPS ---
-        function initGPS() {
-            if (!navigator.geolocation) {
-                alert("Il tuo browser non supporta la geolocalizzazione.");
-                return;
-            }
-
-            navigator.geolocation.watchPosition(
-                (pos) => {
-                    userCoords = pos.coords;
-                    statusLabel.innerText = "GPS AGGANCIATO";
-                    checkSpotStatus();
-                },
-                (err) => {
-                    statusLabel.innerText = "ERRORE GPS";
-                    document.getElementById('instruction-text').innerText = "Attiva la localizzazione e ricarica la pagina.";
-                },
-                { enableHighAccuracy: true }
-            );
-        }
-
-        // --- 3. CONTROLLO STATO TAG (Simulazione DB locale) ---
-        function checkSpotStatus() {
-            // Qui simuliamo la chiamata a Supabase usando localStorage
-            const savedData = localStorage.getItem('tracce_spot_' + tagID);
+        async function init() {
+            // Controlla se il tag esiste
+            const { data, error } = await supabase.from('spots').select('*').eq('id_tag', tagID).single();
             
-            if (!savedData) {
-                // IL TAG È NUOVO
-                spotTitle.innerText = "NUOVO VARCO";
-                document.getElementById('ui-genesis').classList.remove('hidden');
-                btnMain.disabled = false;
-                btnMain.innerText = "ATTIVA PUNTO";
-                btnMain.onclick = activateSpot;
+            loader.classList.add('hidden');
+            if (data) {
+                // Posto Esistente
+                document.getElementById('exist-ui').classList.remove('hidden');
+                document.getElementById('exist-name').innerText = data.nome_posto;
+                document.getElementById('exist-img').src = data.foto_url;
+                document.getElementById('exist-date').innerText = new Date(data.creato_at).toLocaleString();
+                mainBtn.innerText = "SOVRASCRIVI TRACCIA";
             } else {
-                // IL TAG ESISTE
-                activeSpot = JSON.parse(savedData);
-                spotTitle.innerText = activeSpot.name;
-                document.getElementById('ui-info').classList.remove('hidden');
-                document.getElementById('ui-genesis').classList.add('hidden');
-                updateGeofencing();
+                // Posto Nuovo
+                document.getElementById('new-ui').classList.remove('hidden');
+                mainBtn.innerText = "SBLOCCA POSIZIONE";
             }
         }
 
-        function updateGeofencing() {
-            const dist = calculateDistance(
-                userCoords.latitude, userCoords.longitude, 
-                activeSpot.lat, activeSpot.lon
-            );
-
-            const distBadge = document.getElementById('distance-tag');
-            distBadge.classList.remove('hidden');
-            distBadge.innerText = Math.round(dist) + " METRI";
-
-            if (dist <= DISTANCE_THRESHOLD) {
-                btnMain.disabled = false;
-                btnMain.innerText = "LASCIA TRACCIA +";
-                btnMain.onclick = launchCapture;
-                document.getElementById('instruction-text').innerText = "Sei nel raggio d'azione. Scatta ora.";
-            } else {
-                btnMain.disabled = true;
-                btnMain.innerText = "FUORI PORTATA";
-                document.getElementById('instruction-text').innerText = `Avvicinati di altri ${Math.round(dist - 50)}m per interagire.`;
+        mainBtn.onclick = () => {
+            if (!userPos) {
+                navigator.geolocation.getCurrentPosition((pos) => {
+                    userPos = pos.coords;
+                    document.getElementById('dot').className = "status-dot dot-green";
+                    document.getElementById('status-text').innerText = "ONLINE";
+                    document.getElementById('new-ui').classList.add('hidden');
+                    document.getElementById('input-area').classList.remove('hidden');
+                    mainBtn.innerText = "SCATTA FOTO REALE";
+                    mainBtn.onclick = () => document.getElementById('camera').click();
+                });
             }
-        }
+        };
 
-        // --- 4. AZIONI ---
-        function activateSpot() {
-            const nameInput = document.getElementById('input-name').value.trim();
-            if (nameInput.length < 3) return alert("Inserisci un nome valido (min 3 caratteri)");
+        document.getElementById('camera').onchange = async (e) => {
+            const file = e.target.files[0];
+            const nome = document.getElementById('post-name').value || "Posto Senza Nome";
+            if (!file) return;
 
-            const newSpot = {
-                name: nameInput,
-                lat: userCoords.latitude,
-                lon: userCoords.longitude
+            mainBtn.innerText = "PUBBLICAZIONE...";
+            mainBtn.disabled = true;
+
+            // Trasforma immagine in Base64 (veloce per il test)
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = async () => {
+                const base64 = reader.result;
+                const { error } = await supabase.from('spots').upsert({
+                    id_tag: tagID,
+                    nome_posto: nome,
+                    foto_url: base64,
+                    latitudine: userPos.latitude,
+                    longitudine: userPos.longitude
+                });
+
+                if (error) alert("Errore: " + error.message);
+                else location.reload(); // Ricarica per vedere il risultato
             };
+        };
 
-            // Salvataggio temporaneo (verrà sostituito da Supabase)
-            localStorage.setItem('tracce_spot_' + tagID, JSON.stringify(newSpot));
-            btnMain.innerHTML = `<span class="loader"></span> ATTIVAZIONE...`;
-            setTimeout(() => location.reload(), 1000);
-        }
-
-        function launchCapture() {
-            // Timer di sicurezza 60s
-            let time = 60;
-            timerBar.style.width = "100%";
-            const countdown = setInterval(() => {
-                time--;
-                timerBar.style.width = (time / 60) * 100 + "%";
-                if (time <= 0) { clearInterval(countdown); location.reload(); }
-            }, 1000);
-
-            const input = document.getElementById('camera-trigger');
-            input.click();
-            input.onchange = (e) => {
-                const file = e.target.files[0];
-                if (file) {
-                    clearInterval(countdown);
-                    const reader = new FileReader();
-                    reader.onload = (ev) => {
-                        previewImg.src = ev.target.result;
-                        previewImg.classList.remove('hidden');
-                        document.getElementById('placeholder').classList.add('hidden');
-                        btnMain.innerText = "SALVA NELLA MEMORIA";
-                        btnMain.onclick = () => {
-                            btnMain.innerHTML = `<span class="loader"></span> SINCRONIZZAZIONE...`;
-                            setTimeout(() => alert("TRACCIA SALVATA!"), 1500);
-                        };
-                    };
-                    reader.readAsDataURL(file);
-                }
-            };
-        }
-
-        function calculateDistance(lat1, lon1, lat2, lon2) {
-            const R = 6371e3;
-            const dLat = (lat2-lat1)*Math.PI/180;
-            const dLon = (lon2-lon1)*Math.PI/180;
-            const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
-            return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
-        }
+        init();
     </script>
 </body>
 </html>
